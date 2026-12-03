@@ -42,6 +42,44 @@ export class ServerService extends EventTarget {
     this._intentionalDisconnect = false;
     /** @type {{address: string, nickname: string, password?: string, publicKey?: string}|null} */
     this._connectParams = null;
+    /** @type {Set<string>} Protocol features announced by the server */
+    this.features = new Set();
+  }
+
+  /**
+   * Requests an authentication challenge and signs it with the identity key, proving ownership
+   * of the public key. Servers without the auth-challenge feature reject the request, in which
+   * case the connect proceeds without a proof.
+   * @private
+   * @param {string} url - WebSocket URL the client connected to
+   * @param {string} [publicKey]
+   * @returns {Promise<string|undefined>}
+   */
+  async _signIdentityProof(url, publicKey) {
+    if (!publicKey) {
+      return undefined;
+    }
+    try {
+      const challenge = await this.request('server:auth-challenge', {});
+      return await window.gimodi.db.signAuthProof(publicKey, challenge.nonce, new URL(url).host);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Returns the HTTP headers that authorize an upload: a single-use upload token on servers
+   * that support it, the client ID otherwise.
+   * @param {'file'|'icon'} purpose
+   * @param {string} [channelId]
+   * @returns {Promise<Record<string, string>>}
+   */
+  async getUploadAuthHeaders(purpose, channelId) {
+    if (this.features.has('upload-token')) {
+      const { token } = await this.request('file:upload-token', { purpose, channelId });
+      return { 'X-Upload-Token': token };
+    }
+    return { 'X-Client-Id': this.clientId };
   }
 
   /** @private */
@@ -126,13 +164,16 @@ export class ServerService extends EventTarget {
       this.ws.onopen = async () => {
         try {
           const clientVersion = await window.gimodi.getVersion().catch(() => null);
+          const signature = await this._signIdentityProof(url, publicKey);
           const data = await this.request('server:connect', {
             nickname,
             password: password || undefined,
             clientVersion,
             publicKey: publicKey || undefined,
+            signature,
             mode: mode || undefined,
           });
+          this.features = new Set(data.features || []);
           this.clientId = data.clientId;
           this.userId = data.userId || null;
           this.permissions = new Set(data.permissions || []);
@@ -243,13 +284,16 @@ export class ServerService extends EventTarget {
             clearTimeout(timer);
             try {
               const clientVersion = await window.gimodi.getVersion().catch(() => null);
+              const signature = await this._signIdentityProof(ws.url, publicKey);
               const data = await this.request('server:connect', {
                 nickname,
                 password: password || undefined,
                 clientVersion,
                 publicKey: publicKey || undefined,
+                signature,
                 mode: reconnectMode || undefined,
               });
+              this.features = new Set(data.features || []);
               this.clientId = data.clientId;
               this.userId = data.userId || null;
               this.permissions = new Set(data.permissions || []);

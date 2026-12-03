@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('gimodi', {
     // Crypto
     encrypt: (recipientPublicKeys, plaintext) => ipcRenderer.invoke('db:identity:encrypt', recipientPublicKeys, plaintext),
     decrypt: (armoredMessage) => ipcRenderer.invoke('db:identity:decrypt', armoredMessage),
+    signAuthProof: (publicKeyArmored, nonce, host) => ipcRenderer.invoke('db:identity:sign-auth-proof', publicKeyArmored, nonce, host),
     generateSessionKey: () => ipcRenderer.invoke('db:identity:generate-session-key'),
     encryptSessionKey: (base64Key, participants) => ipcRenderer.invoke('db:identity:encrypt-session-key', base64Key, participants),
     decryptSessionKey: (encryptedKey) => ipcRenderer.invoke('db:identity:decrypt-session-key', encryptedKey),
@@ -205,8 +206,8 @@ contextBridge.exposeInMainWorld('gimodi', {
     save: (address, hash, buffer) => ipcRenderer.invoke('icon-cache:save', address, hash, buffer),
     health: (address) => ipcRenderer.invoke('icon-cache:health', address),
     fetch: (address) => ipcRenderer.invoke('icon-cache:fetch', address),
-    upload: (address, clientId, contentType, buffer) => ipcRenderer.invoke('icon-cache:upload', address, clientId, contentType, buffer),
-    delete: (address, clientId) => ipcRenderer.invoke('icon-cache:delete', address, clientId),
+    upload: (address, authHeaders, contentType, buffer) => ipcRenderer.invoke('icon-cache:upload', address, authHeaders, contentType, buffer),
+    delete: (address, authHeaders) => ipcRenderer.invoke('icon-cache:delete', address, authHeaders),
   },
   onProtocolAddServer: (cb) => ipcRenderer.on('protocol:add-server', (_, data) => cb(data)),
   showNotification: (options) => ipcRenderer.invoke('show-notification', options),

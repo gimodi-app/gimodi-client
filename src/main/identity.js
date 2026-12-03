@@ -362,8 +362,37 @@ function backupLegacyFile() {
   }
 }
 
+/**
+ * Signs an authentication challenge with the private key of the given identity.
+ * The payload format must match gimodi-server src/auth/identity-proof.js.
+ * @param {string} publicKeyArmored - Public key the client connects with
+ * @param {string} nonce - Challenge nonce issued by the server
+ * @param {string} host - host[:port] the client connected to
+ * @returns {Promise<string>} Armored detached signature
+ */
+async function signAuthProof(publicKeyArmored, nonce, host) {
+  const pgp = await getOpenpgp();
+  const publicKey = await pgp.readKey({ armoredKey: publicKeyArmored });
+  const fingerprint = publicKey.getFingerprint();
+  const identity = repo()
+    .listIdentitiesWithPrivateKeys()
+    .find((i) => i.fingerprint === fingerprint);
+  if (!identity) {
+    throw new Error('No private key for this identity.');
+  }
+  const signingKey = await pgp.readPrivateKey({ armoredKey: identity.private_key });
+  let normalizedHost = String(host).trim().toLowerCase();
+  if (normalizedHost.endsWith(':443')) {
+    normalizedHost = normalizedHost.slice(0, -4);
+  }
+  const payload = new TextEncoder().encode(`gimodi-auth-v1\n${nonce}\n${normalizedHost}`);
+  const message = await pgp.createMessage({ binary: payload });
+  return pgp.sign({ message, signingKeys: signingKey, detached: true });
+}
+
 module.exports = {
   setAppSettingsRepo,
+  signAuthProof,
   createIdentity,
   importIdentity,
   encryptMessage,

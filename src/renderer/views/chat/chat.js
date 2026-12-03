@@ -4,6 +4,7 @@ import { showEmojiPicker, closeEmojiPicker, isPickerOpen } from '../emoji/emoji-
 import { setNickname, invalidateNickname, getCachedNickname, resolveNicknames } from '../../services/nicknameCache.js';
 import { formatTimeShort, formatDateTime, formatRelativeTime } from '../../services/timeFormat.js';
 import { customConfirm } from '../../services/dialogs.js';
+import serverService from '../../services/server.js';
 import { renderMarkdown, escapeHtml, replaceEmoticons, isEmojiOnly } from './chat-markdown.js';
 import { renderReactions, showQuickReactionPicker, onReactionUpdate, setReactionProvider } from './chat-reactions.js';
 import { searchEmoji, getEmoji } from '../../services/emoji-shortcodes.js';
@@ -1708,11 +1709,21 @@ function uploadFile(file, channelId) {
     appendSystemMessage('Upload cancelled');
   });
 
-  xhr.open('POST', `${baseUrl}/files`);
-  xhr.setRequestHeader('X-Channel-Id', uploadChannelId);
-  xhr.setRequestHeader('X-Client-Id', provider.clientId);
-  xhr.setRequestHeader('X-Filename', file.name);
-  xhr.send(file);
+  serverService
+    .getUploadAuthHeaders('file', uploadChannelId)
+    .then((authHeaders) => {
+      xhr.open('POST', `${baseUrl}/files`);
+      xhr.setRequestHeader('X-Channel-Id', uploadChannelId);
+      for (const [name, value] of Object.entries(authHeaders)) {
+        xhr.setRequestHeader(name, value);
+      }
+      xhr.setRequestHeader('X-Filename', file.name);
+      xhr.send(file);
+    })
+    .catch((err) => {
+      card.remove();
+      appendSystemMessage(`Upload failed: ${err.message}`);
+    });
 }
 
 const GROUP_TIMEOUT = 10 * 60 * 1000; // 10 minutes

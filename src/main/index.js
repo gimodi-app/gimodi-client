@@ -878,12 +878,27 @@ ipcMain.handle('icon-cache:fetch', async (event, address) => {
   }
 });
 
-ipcMain.handle('icon-cache:upload', async (event, address, clientId, contentType, arrayBuffer) => {
+/**
+ * Keeps only the upload authorization headers a renderer may pass for icon requests.
+ * @param {Record<string, string>} authHeaders
+ * @returns {Record<string, string>}
+ */
+function pickUploadAuthHeaders(authHeaders) {
+  const picked = {};
+  for (const name of ['X-Upload-Token', 'X-Client-Id']) {
+    if (typeof authHeaders?.[name] === 'string') {
+      picked[name] = authHeaders[name];
+    }
+  }
+  return picked;
+}
+
+ipcMain.handle('icon-cache:upload', async (event, address, authHeaders, contentType, arrayBuffer) => {
   try {
     const { net } = require('electron');
     const resp = await net.fetch(`https://${address}/icon`, {
       method: 'POST',
-      headers: { 'X-Client-Id': clientId, 'Content-Type': contentType },
+      headers: { ...pickUploadAuthHeaders(authHeaders), 'Content-Type': contentType },
       body: Buffer.from(arrayBuffer),
     });
     if (!resp.ok) {
@@ -895,12 +910,12 @@ ipcMain.handle('icon-cache:upload', async (event, address, clientId, contentType
   }
 });
 
-ipcMain.handle('icon-cache:delete', async (event, address, clientId) => {
+ipcMain.handle('icon-cache:delete', async (event, address, authHeaders) => {
   try {
     const { net } = require('electron');
     const resp = await net.fetch(`https://${address}/icon`, {
       method: 'DELETE',
-      headers: { 'X-Client-Id': clientId },
+      headers: pickUploadAuthHeaders(authHeaders),
     });
     if (!resp.ok) {
       return { error: `HTTP ${resp.status}` };

@@ -289,6 +289,10 @@ function registerIpcHandlers(sendToMain) {
         return identity.encryptMessage(recipientPublicKeys, plaintext);
     });
 
+    ipcMain.handle('db:identity:sign-auth-proof', (event, publicKeyArmored, nonce, host) => {
+        return identity.signAuthProof(publicKeyArmored, nonce, host);
+    });
+
     ipcMain.handle('db:identity:decrypt', (event, armoredMessage) => {
         return identity.decryptMessage(armoredMessage);
     });

@@ -18,6 +18,9 @@ const nullTarget = {
   request() {
     return Promise.reject(new Error('Not connected'));
   },
+  getUploadAuthHeaders() {
+    return Promise.reject(new Error('Not connected'));
+  },
   send() {},
   connect() {
     return Promise.reject(new Error('Use connectionManager.connect()'));

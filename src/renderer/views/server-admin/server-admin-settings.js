@@ -367,7 +367,8 @@ async function renderSettingsPanel(container) {
     statusEl.style.color = 'var(--text-muted)';
     try {
       const buffer = await croppedBlob.arrayBuffer();
-      const data = await window.gimodi.iconCache.upload(serverService.address, serverService.clientId, 'image/png', new Uint8Array(buffer));
+      const authHeaders = await serverService.getUploadAuthHeaders('icon');
+      const data = await window.gimodi.iconCache.upload(serverService.address, authHeaders, 'image/png', new Uint8Array(buffer));
       if (data.error) {
         throw new Error(data.error);
       }
@@ -388,7 +389,8 @@ async function renderSettingsPanel(container) {
     statusEl.textContent = 'Removing icon...';
     statusEl.style.color = 'var(--text-muted)';
     try {
-      const data = await window.gimodi.iconCache.delete(serverService.address, serverService.clientId);
+      const authHeaders = await serverService.getUploadAuthHeaders('icon');
+      const data = await window.gimodi.iconCache.delete(serverService.address, authHeaders);
       if (data.error) {
         throw new Error(data.error);
       }
