@@ -119,13 +119,30 @@ function removeItem(item) {
 }
 
 /**
- * @param {string} address
- * @param {string} nickname
- * @param {string|null} [identityFingerprint]
+ * Builds a matcher for a sidebar server entry: the same object, the same
+ * database id, or, for entries without id, the same address + nickname.
+ * @param {Object} server
+ * @returns {function(Object): boolean}
  */
-export function removeServerByIdentity(address, nickname, identityFingerprint) {
-  const fp = identityFingerprint || null;
-  const matches = (s) => s.address === address && s.nickname === nickname && (s.identityFingerprint || null) === fp;
+function serverMatcher(server) {
+  const fp = server.identityFingerprint || null;
+  return (s) => {
+    if (s === server) {
+      return true;
+    }
+    if (server.id || s.id) {
+      return s.id === server.id;
+    }
+    return s.address === server.address && s.nickname === server.nickname && (s.identityFingerprint || null) === fp;
+  };
+}
+
+/**
+ * Removes exactly the given server entry from the in-memory list.
+ * @param {Object} server
+ */
+export function removeServerEntry(server) {
+  const matches = serverMatcher(server);
   for (let i = servers.length - 1; i >= 0; i--) {
     const item = servers[i];
     if (item.type === 'group') {
@@ -188,16 +205,13 @@ export function addOrUpdateServer(server) {
 }
 
 /**
- * Replaces a server in-place by old address+nickname+identity, preserving its position.
- * @param {string} oldAddress
- * @param {string} oldNickname
- * @param {string|null} oldIdentityFingerprint
+ * Replaces the given server entry in-place, preserving its position.
+ * @param {Object} oldServer
  * @param {Object} newServer
  * @returns {boolean}
  */
-export function replaceServerInPlace(oldAddress, oldNickname, oldIdentityFingerprint, newServer) {
-  const fp = oldIdentityFingerprint || null;
-  const matches = (s) => s.address === oldAddress && s.nickname === oldNickname && (s.identityFingerprint || null) === fp;
+export function replaceServerInPlace(oldServer, newServer) {
+  const matches = serverMatcher(oldServer);
   for (let i = 0; i < servers.length; i++) {
     const item = servers[i];
     if (item.type === 'group') {

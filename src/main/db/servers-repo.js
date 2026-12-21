@@ -26,10 +26,28 @@ function listGroups() {
 }
 
 /**
+ * @param {string} address
+ * @param {string} nickname
+ * @returns {Object|undefined}
+ */
+function findServer(address, nickname) {
+    return db().prepare('SELECT * FROM servers WHERE address = ? AND nickname = ? ORDER BY position LIMIT 1').get(address, nickname);
+}
+
+/**
+ * Inserts a server, or updates the existing entry with the same id.
+ * A server without id that matches an existing address + nickname is not
+ * inserted a second time; the existing entry is returned instead.
  * @param {Object} server
  * @returns {Object}
  */
 function addServer(server) {
+    if (!server.id) {
+        const existing = findServer(server.address, server.nickname);
+        if (existing) {
+            return { ...server, ...existing };
+        }
+    }
     const id = server.id || crypto.randomUUID();
     const maxPos = db().prepare('SELECT MAX(position) as max FROM servers').get();
     const position = server.position ?? ((maxPos?.max ?? 0) + 1);
@@ -154,6 +172,22 @@ function listGrouped() {
  */
 function saveGrouped(items) {
     const d = db();
+    const insertServer = d.prepare(
+        'INSERT OR IGNORE INTO servers (id, group_id, address, nickname, auto_connect, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    const seen = new Set();
+    /**
+     * @param {Object} s
+     * @param {string|null} groupId
+     * @param {number} position
+     */
+    const saveServer = (s, groupId, position) => {
+        const key = `${s.address}\0${s.nickname}`;
+        if (seen.has(key)) {return;}
+        seen.add(key);
+        insertServer.run(s.id || crypto.randomUUID(), groupId, s.address, s.nickname, s.auto_connect ? 1 : 0, position, s.created_at || Date.now());
+    };
+
     d.transaction(() => {
         d.prepare('DELETE FROM servers').run();
         d.prepare('DELETE FROM server_groups').run();
@@ -166,12 +200,10 @@ function saveGrouped(items) {
                     .run(gid, item.name, item.expanded !== false ? 1 : 0, pos);
                 for (const s of (item.servers || [])) {
                     pos += 0.001;
-                    d.prepare('INSERT INTO servers (id, group_id, address, nickname, auto_connect, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                        .run(s.id || crypto.randomUUID(), gid, s.address, s.nickname, s.auto_connect ? 1 : 0, pos, s.created_at || Date.now());
+                    saveServer(s, gid, pos);
                 }
             } else {
-                d.prepare('INSERT INTO servers (id, group_id, address, nickname, auto_connect, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    .run(item.id || crypto.randomUUID(), null, item.address, item.nickname, item.auto_connect ? 1 : 0, pos, item.created_at || Date.now());
+                saveServer(item, null, pos);
             }
             pos++;
         }

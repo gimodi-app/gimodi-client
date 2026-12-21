@@ -2,7 +2,7 @@ import serverService from './services/server.js';
 import connectionManager, { connKey } from './services/connectionManager.js';
 import voiceService from './services/voice.js';
 import notificationService from './services/notifications.js';
-import { initConnectView, applyTheme, initSidebar, setActiveServer, clearActiveServer, renderSidebar as rerenderSidebar, removeServerByIdentity } from './views/connect.js';
+import { initConnectView, applyTheme, initSidebar, setActiveServer, clearActiveServer, renderSidebar as rerenderSidebar, removeServerEntry } from './views/connect.js';
 import {
   initServerView,
   cleanup as cleanupServer,
@@ -549,7 +549,7 @@ window.addEventListener('gimodi:remove-server', async (e) => {
   if (server.id) {
     await window.gimodi.db.removeServer(server.id);
   }
-  removeServerByIdentity(server.address, server.nickname, server.identityFingerprint);
+  removeServerEntry(server);
   rerenderSidebar();
 });
 
@@ -1105,7 +1105,6 @@ connectionManager.addEventListener('background-connected', (e) => {
 
   if (data.serverName && data.serverName !== server.name) {
     server.name = data.serverName;
-    window.gimodi.db.addServer(server);
   }
 
   const conn = connectionManager.getConnection(key);

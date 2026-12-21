@@ -1,7 +1,7 @@
 import connectionManager, { connKey } from '../services/connectionManager.js';
-import { initSidebar as _initSidebar, renderSidebar, setActiveServer, clearActiveServer, updateServerInList, addOrUpdateServer, replaceServerInPlace, removeServerByIdentity } from './sidebar.js';
+import { initSidebar as _initSidebar, renderSidebar, setActiveServer, clearActiveServer, updateServerInList, addOrUpdateServer, replaceServerInPlace, removeServerEntry } from './sidebar.js';
 
-export { renderSidebar, setActiveServer, clearActiveServer, removeServerByIdentity };
+export { renderSidebar, setActiveServer, clearActiveServer, removeServerEntry };
 
 const addServerAddress = document.getElementById('add-server-address');
 const addServerNickname = document.getElementById('add-server-nickname');
@@ -216,7 +216,8 @@ async function handleAddServer() {
 
     server.name = data.serverName || address;
 
-    await window.gimodi.db.addServer(server);
+    const saved = await window.gimodi.db.addServer(server);
+    Object.assign(server, saved, { name: server.name, password: server.password });
     addOrUpdateServer(server);
 
     await saveToHistory(address, nickname, password, data.serverName);
@@ -275,9 +276,45 @@ async function handleEditServer() {
     return;
   }
 
-  const oldAddress = editingServer.address;
-  const oldNickname = editingServer.nickname;
+  const originalServer = editingServer;
+  const oldAddress = originalServer.address;
+  const oldNickname = originalServer.nickname;
   const wasConnected = editingServerWasConnected;
+
+  const updatedServer = {
+    ...originalServer,
+    address,
+    nickname,
+    password: password || null,
+  };
+
+  try {
+    if (originalServer.id) {
+      await window.gimodi.db.updateServer(originalServer.id, { address, nickname });
+    } else {
+      const matchesOld = (s) => s.address === oldAddress && s.nickname === oldNickname;
+      const items = await window.gimodi.db.listServersGrouped();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type === 'group') {
+          const idx = item.servers.findIndex(matchesOld);
+          if (idx >= 0) {
+            item.servers[idx] = { ...item.servers[idx], address, nickname };
+            updatedServer.id = item.servers[idx].id;
+            break;
+          }
+        } else if (matchesOld(item)) {
+          items[i] = { ...item, address, nickname };
+          updatedServer.id = item.id;
+          break;
+        }
+      }
+      await window.gimodi.db.saveServersGrouped(items);
+    }
+  } catch (err) {
+    editServerError.textContent = /UNIQUE/.test(err.message || '') ? 'This server is already in your list with that nickname.' : err.message || 'Could not save server.';
+    return;
+  }
 
   const oldKey = connKey(oldAddress);
   if (wasConnected || connectionManager.getStatus(oldKey) === 'reconnecting') {
@@ -292,30 +329,7 @@ async function handleEditServer() {
     );
   }
 
-  const updatedServer = {
-    name: editingServer.name,
-    address,
-    nickname,
-    password: password || null,
-  };
-
-  const matchesOld = (s) => s.address === oldAddress && s.nickname === oldNickname;
-  replaceServerInPlace(oldAddress, oldNickname, null, updatedServer);
-  const items = await window.gimodi.db.listServersGrouped();
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (item.type === 'group') {
-      const idx = item.servers.findIndex(matchesOld);
-      if (idx >= 0) {
-        item.servers[idx] = updatedServer;
-        break;
-      }
-    } else if (matchesOld(item)) {
-      items[i] = updatedServer;
-      break;
-    }
-  }
-  await window.gimodi.db.saveServersGrouped(items);
+  replaceServerInPlace(originalServer, updatedServer);
 
   closeEditServerModal();
   renderSidebar();
@@ -349,7 +363,6 @@ async function connectToServer(server, { autoJoin = false } = {}) {
 
     if (data.serverName && data.serverName !== server.name) {
       server.name = data.serverName;
-      await window.gimodi.db.addServer(server);
       updateServerInList(server);
     }
 
